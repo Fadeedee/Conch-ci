@@ -17,8 +17,8 @@ repository/ref pair:
   runner's local registry and updates the matching repository variable with
   the pushed digest.
 - `e2e-ci.yml`: runs the Conch end-to-end CI entrypoint. It converts a
-  prebuilt weekly E2B rootfs image by default, then runs the E2B SDK E2E job
-  when `run_sdk_e2e` is not disabled.
+  prebuilt weekly E2B rootfs image by default, validates the CRI ImageService
+  lifecycle, then runs the E2B SDK E2E job when `run_sdk_e2e` is not disabled.
 
 Common dispatch inputs:
 

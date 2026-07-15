@@ -64,7 +64,7 @@ env:
   CONCH_CLOUD_HYPERVISOR_ARM64_ASSET_REF: cloud-hypervisor-static-aarch64
   CONCH_MKFS_EROFS_REQUIRED_FLAG: --fsalignblks
 
-  CONCH_IMAGE_BUILD_REQUIRED_COMMANDS: git protoc mkfs.erofs curl ip iptables buildctl tar gzip cpio file python3
+  CONCH_IMAGE_BUILD_REQUIRED_COMMANDS: git protoc mkfs.erofs curl ip iptables buildctl crictl tar gzip cpio file python3
   CONCH_SDK_E2E_REQUIRED_COMMANDS: git protoc mkfs.erofs curl ip iptables python3 timeout
   OPENEULER_GIT_PACKAGES: git
   OPENEULER_PROTOC_PACKAGES: protobuf protobuf-compiler
@@ -98,6 +98,9 @@ jobs:
 
       - name: Set up buildctl
         uses: ./.github/actions/setup-buildctl
+
+      - name: Set up crictl
+        uses: ./.github/actions/setup-crictl
 
       - name: Check self-hosted image build prerequisites
         uses: ./.github/actions/check-self-hosted-runtime-prerequisites
@@ -341,11 +344,14 @@ jobs:
               print(sock.getsockname()[1])
           PY
           )"
+          cri_socket="$CONCH_E2B_WORKDIR/conch-cri.sock"
 
           {
             echo "CONCH_PORT=$port"
             echo "CONCH_API_URL=http://127.0.0.1:$port"
             echo "CONCH_CONFIG=$CONCH_E2B_WORKDIR/config.yaml"
+            echo "CONCH_CRI_SOCKET=$cri_socket"
+            echo "CONCH_CRI_ENDPOINT=unix://$cri_socket"
           } >> "$GITHUB_ENV"
 
           cat > "$CONCH_E2B_WORKDIR/config.yaml" <<YAML
@@ -365,6 +371,10 @@ jobs:
 
           state:
             path: "$CONCH_E2B_WORKDIR/state.db"
+
+          cri:
+            enabled: true
+            socket: "$cri_socket"
 
           network:
             pool_size: 1
@@ -404,8 +414,13 @@ jobs:
           for _ in $(seq 1 120); do
             if curl -fsS -X POST "$CONCH_API_URL/api/snapshot/list" \
               -H 'Content-Type: application/json' \
-              -d "{\"namespace\":\"$CONCH_NAMESPACE\"}" >/dev/null 2>&1; then
-              echo "conchd is ready at $CONCH_API_URL"
+              -d "{\"namespace\":\"$CONCH_NAMESPACE\"}" >/dev/null 2>&1 \
+              && test -S "$CONCH_CRI_SOCKET" \
+              && sudo -n env PATH="$PATH" crictl \
+                --runtime-endpoint "$CONCH_CRI_ENDPOINT" \
+                --image-endpoint "$CONCH_CRI_ENDPOINT" \
+                --timeout 2s version >/dev/null 2>&1; then
+              echo "conchd is ready at $CONCH_API_URL with CRI at $CONCH_CRI_ENDPOINT"
               exit 0
             fi
             if ! kill -0 "$(cat "$CONCHD_PID_FILE")" >/dev/null 2>&1; then
@@ -451,6 +466,16 @@ jobs:
             -n "$CONCH_VALIDATION_NAMESPACE" \
             --plain-http \
             "$CONCH_E2B_REMOTE_BOOT_IMAGE"
+
+      - name: Validate CRI ImageService
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          sudo -n env PATH="$PATH" python3 .github/scripts/cri_image_e2e.py \
+            --endpoint "$CONCH_CRI_ENDPOINT" \
+            --image "$CONCH_E2B_REMOTE_BOOT_IMAGE" \
+            --expected-kind sandbox-base \
+            --timeout 15m
 
       - name: Write image metadata artifact
         run: |
