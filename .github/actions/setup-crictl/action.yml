@@ -1,0 +1,53 @@
+name: Set up crictl
+description: Download a pinned cri-tools crictl release and add it to PATH.
+
+inputs:
+  version:
+    description: cri-tools release tag.
+    required: false
+    default: v1.36.0
+  install-dir:
+    description: Directory where crictl is installed.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Download crictl
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        INSTALL_DIR: ${{ inputs.install-dir }}
+      run: |
+        set -euo pipefail
+
+        case "$(uname -m)" in
+          x86_64|amd64) ARCH=amd64 ;;
+          aarch64|arm64) ARCH=arm64 ;;
+          *)
+            echo "::error::Unsupported architecture for crictl: $(uname -m)" >&2
+            exit 1
+            ;;
+        esac
+
+        if [ -z "$INSTALL_DIR" ]; then
+          INSTALL_DIR="${RUNNER_TEMP:-/tmp}/conch-crictl/${VERSION}/bin"
+        fi
+        archive="crictl-${VERSION}-linux-${ARCH}.tar.gz"
+        checksum="crictl-${VERSION}-linux-${ARCH}.tar.gz.sha256"
+        base_url="https://github.com/kubernetes-sigs/cri-tools/releases/download/${VERSION}"
+        download_dir="${RUNNER_TEMP:-/tmp}/conch-crictl/${VERSION}/download-${ARCH}"
+
+        rm -rf "$download_dir"
+        mkdir -p "$download_dir" "$INSTALL_DIR"
+        curl -fsSL -o "$download_dir/$archive" "$base_url/$archive"
+        curl -fsSL -o "$download_dir/$checksum" "$base_url/$checksum"
+        (
+          cd "$download_dir"
+          sha256sum -c "$checksum"
+        )
+        tar -xzf "$download_dir/$archive" -C "$INSTALL_DIR" crictl
+        chmod 0755 "$INSTALL_DIR/crictl"
+        echo "$INSTALL_DIR" >> "$GITHUB_PATH"
+        "$INSTALL_DIR/crictl" --version
