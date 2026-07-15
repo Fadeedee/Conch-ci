@@ -23,11 +23,13 @@ class CriImageE2ETest(unittest.TestCase):
     def setUp(self):
         self.module = load_module()
         self.image_ref = "localhost:5000/conch/e2b:ci"
+        self.alias_ref = "localhost/conch/e2b:local"
         self.repo_digest = "localhost:5000/conch/e2b@sha256:abc123"
+        self.alias_digest = "localhost/conch/e2b@sha256:abc123"
         self.image = {
             "id": "sha256:abc123",
-            "repoTags": [self.image_ref],
-            "repoDigests": [self.repo_digest],
+            "repoTags": [self.image_ref, self.alias_ref],
+            "repoDigests": [self.repo_digest, self.alias_digest],
             "size": "4096",
             "spec": {"image": self.image_ref},
         }
@@ -155,6 +157,8 @@ RuntimeApiVersion:  v1
                 "inspecti",
                 "rmi",
                 "images",
+                "inspecti",
+                "inspecti",
                 "inspecti",
                 "inspecti",
                 "inspecti",

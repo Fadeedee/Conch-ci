@@ -20,6 +20,14 @@ def find_image(document: dict[str, Any], image_ref: str) -> dict[str, Any] | Non
     return None
 
 
+def image_references(image: dict[str, Any]) -> set[str]:
+    references = {image.get("id", "")}
+    references.update(image.get("repoTags") or [])
+    references.update(image.get("repoDigests") or [])
+    references.discard("")
+    return references
+
+
 def validate_image(image: dict[str, Any], image_ref: str) -> str:
     assert image, f"image {image_ref!r} is missing from ListImages"
     image_id = image.get("id", "")
@@ -155,6 +163,7 @@ def run_test(endpoint: str, image_ref: str, kind: str, timeout: str) -> None:
     assert image and pull_image_ref == image.get("id"), (
         f"PullImage returned {pull_image_ref!r}, but ListImages reported {image.get('id')!r}"
     )
+    references_before_remove = image_references(image)
 
     components = expected_components(kind)
     validate_inspect(
@@ -178,7 +187,7 @@ def run_test(endpoint: str, image_ref: str, kind: str, timeout: str) -> None:
 
     client.run("rmi", image_ref)
     remaining = client.json("images", "--output", "json")
-    for removed_ref in (image_ref, repo_digest, pull_image_ref):
+    for removed_ref in sorted(references_before_remove):
         assert find_image(remaining, removed_ref) is None, (
             f"image {removed_ref!r} is still visible after RemoveImage"
         )
